@@ -116,7 +116,7 @@ async function syncScripts(quiet) {
     next ? store.set(UP_KEY, next) : localStorage.removeItem(UP_KEY);
     applyScripts(); P.author = Math.max(0, S.findIndex(a => a.name === name)); if (!S[P.author].cues) P.mode = 'full';
     renderSetup(); renderMineAuthors();
-    if (!quiet) toast('최신 대본으로 바뀌었어요 · ' + (next ? next.file : '기본 대본'));
+    if (!quiet) toast('원고가 새로 바뀌었어요');
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncScripts(); });
@@ -143,9 +143,9 @@ function renderSetup() {
   $('#pCards').innerHTML = S.map((a, i) => { const k = ART[a.name];
     return '<a class="pcard" href="#prompter/' + encodeURIComponent(a.name) + '"><span class="art">' + artImg(a.name) + '</span>' +
       '<span class="pc-b">' + (k ? '<span class="kw">' + esc(k[1]) + '</span>' : '') + '<b>' + esc(a.name) + ' <small>선생님</small></b><span class="tt">' + esc(a.title || '') + '</span>' +
-      '<span class="st">' + (a.up ? '<i class="live"></i>최신 원고 · ' + esc(a.up.at) : a.latest ? '<i class="live"></i>최신 원고' : '<i class="dot0"></i>기본 대본 (12/14)') + ' · 질문 ' + a.qs.length + '개</span></span><span class="pc-go">프롬프터 열기 →</span></a>'; }).join('');
+      '<span class="st">질문 ' + a.qs.length + '개</span></span><span class="pc-go">프롬프터 열기 →</span></a>'; }).join('');
   const a = S[P.author];
-  $('#pWho').innerHTML = '<span class="art sm">' + artImg(a.name) + '</span><span><b>' + esc(a.name) + ' 선생님</b><small>' + esc(a.title || '') + ' · ' + esc(a.up ? a.up.at + ' ' + a.up.file : a.latest ? '댄싱봇 사례 최종 원고' : '저자 6인 통합 대본(12/14)') + '</small></span>';
+  $('#pWho').innerHTML = '<span class="art sm">' + artImg(a.name) + '</span><span><b>' + esc(a.name) + ' 선생님</b><small>' + esc(a.title || '') + '</small></span>';
   $('#pNav').innerHTML = S.map((x, i) => '<a href="#prompter/' + encodeURIComponent(x.name) + '" class="pn' + (i === P.author ? ' on' : '') + '" title="' + esc(x.name) + '">' + esc(x.name) + '</a>').join('');
   const up = store.get(UP_KEY, null);
   $('#scriptSrc').innerHTML = up ? '<i class="live"></i>모든 기기 공통 최신본 · 출연자 <b>' + up.authors.length + '명</b> · 마지막 ' + esc(up.file) + ' (' + stamp(up.at) + ')' : '지금 대본: <b>기본</b> (저자 6인 통합본 + 김햇살 댄싱봇 최신본)';
@@ -451,7 +451,7 @@ function renderMineAuthors() {
     return { p, v, cue: n === KIT || mine.some(m => m.author === n && (isCueData(m) || isCueFile(m))) }; };
   const info = n => { const a = S.find(x => x.name === n) || {}, c = cnt(n), cueSaved = mine.some(m => m.author === n && isCueData(m)), cueFiles = mine.filter(m => m.author === n && isCueFile(m)).length;
     const last = Math.max(0, ...mine.filter(m => m.author === n).map(m => m.at), a.up ? (a.at || 0) : 0);
-    return { a, c, script: a.up ? '최신 ' + String(a.up.at).split(' ')[0] : a.latest ? '최신' : a.qs ? '기본' : '', scriptNew: !!(a.up || a.latest), cue: n === KIT || cueSaved || cueFiles, cueTxt: cueFiles ? '파일 ' + cueFiles + (cueSaved ? ' · 고침' : '') : cueSaved ? '고친 큐시트' : n === KIT ? '편집 키트' : '기본 틀', last }; };
+    return { a, c, script: a.qs ? '질문 ' + a.qs.length : '', scriptNew: !!a.qs, cue: n === KIT || cueSaved || cueFiles, cueTxt: cueFiles ? '파일 ' + cueFiles + (cueSaved ? ' · 고침' : '') : cueSaved ? '고친 큐시트' : n === KIT ? '편집 키트' : '기본 틀', last }; };
   const cell = (on, label, val, t) => '<span class="dc' + (on ? ' on' : '') + '" data-go="' + t + '"><i></i><em>' + label + '</em><b>' + val + '</b></span>';
   $('#mineAuthors').innerHTML = names.map(n => { const f = info(n), k = ART[n];
     return '<button type="button" class="dcard" data-n="' + esc(n) + '" aria-pressed="' + (n === mineAuthor) + '">' +
@@ -461,7 +461,7 @@ function renderMineAuthors() {
   const tot = names.reduce((t, n) => { const c = cnt(n); return [t[0] + c.p, t[1] + c.v]; }, [0, 0]);
   $('#nPhotos').textContent = tot[0]; $('#nVideos').textContent = tot[1];
   const all = names.map(info), filled = all.filter(f => f.scriptNew && (f.c.p || f.c.v) && f.cue && f.cueTxt !== '기본 틀').length;
-  $('#mineSum').innerHTML = [['저자', names.length + '명'], ['최신 원고', all.filter(f => f.scriptNew).length + ' / ' + names.length], ['사진', tot[0] + '장'], ['영상', tot[1] + '개'], ['큐시트', all.filter(f => f.cue && f.cueTxt !== '기본 틀').length + ' / ' + names.length], ['모두 채운 저자', filled + '명']]
+  $('#mineSum').innerHTML = [['저자', names.length + '명'], ['원고', all.filter(f => f.scriptNew).length + ' / ' + names.length], ['사진', tot[0] + '장'], ['영상', tot[1] + '개'], ['큐시트', all.filter(f => f.cue && f.cueTxt !== '기본 틀').length + ' / ' + names.length], ['모두 채운 저자', filled + '명']]
     .map(([l, v], i) => '<div class="ds' + (i === 5 ? ' hi' : '') + '"><span>' + l + '</span><b>' + v + '</b></div>').join('');
   const a = S.find(x => x.name === mineAuthor) || {}, c = cnt(mineAuthor), own = mediaOf(mineAuthor);
   $('#mineHead').innerHTML = '<span class="art md">' + artImg(mineAuthor) + '</span><div><span class="kick">' + esc(ART[mineAuthor] ? ART[mineAuthor][1] : '저자') + '</span><h3>' + esc(mineAuthor) + ' 선생님</h3><p>' + esc(a.title || '') + '</p></div>' +
@@ -474,7 +474,7 @@ function renderMineAuthors() {
 }
 function renderScriptPane(a) {
   if (!a || !a.qs) { $('#scriptInfo').textContent = '아직 원고가 없어요. 프롬프터에서 최신 원고(.hwpx)를 올려 주세요.'; $('#scriptList').innerHTML = ''; return; }
-  $('#scriptInfo').innerHTML = (a.up ? '<i class="live"></i>' + esc(a.up.at) + ' 올린 ' + esc(a.up.file) : a.latest ? '<i class="live"></i>댄싱봇 사례 최종 원고' : '저자 6인 통합 대본(12/14) · 최신 원고를 올리면 바로 바뀌어요');
+  $('#scriptInfo').innerHTML = '<b>' + esc(a.title || '') + '</b>';
   $('#scriptOpen').href = '#prompter/' + encodeURIComponent(a.name);
   $('#scriptList').innerHTML = segments(a).map(x => '<li><span class="tag">' + esc(x.tag) + '<small>' + esc(x.time) + '</small></span><div><p class="hq">' + esc(x.hostOnly ? '진행자: ' + x.host : x.host) + '</p>' + (x.ans ? '<p class="ha">' + fmt(x.ans) + '</p>' : '') + '</div></li>').join('');
 }
