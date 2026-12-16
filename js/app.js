@@ -10,6 +10,39 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
+/* 서버: 저자 자료·최신 대본 (Cloudflare) */
+const API = window.YT_API || 'https://yt1219-api.gottkf12087.workers.dev';
+const CODE_KEY = 'yt1219.code';
+const stamp = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+async function api(path, opt = {}) {
+  const h = Object.assign({}, opt.headers || {}); const code = store.get(CODE_KEY, ''); if (code) h['X-Code'] = code;
+  const r = await fetch(API + path, Object.assign({}, opt, { headers: h }));
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { localStorage.removeItem(CODE_KEY); throw Object.assign(new Error(j.error || '업로드 코드가 필요해요'), { code: 401 }); }
+  if (!r.ok) throw new Error(j.error || '서버에 닿지 못했어요');
+  return j;
+}
+/* 업로드 코드: 한 번 맞히면 이 브라우저가 기억한다 */
+function needCode() {
+  if (store.get(CODE_KEY, '')) return Promise.resolve(true);
+  return new Promise(res => {
+    const dlg = $('#codeDlg'), inp = $('#codeIn'), msg = $('#codeMsg');
+    msg.textContent = ''; inp.value = ''; dlg.hidden = false; setTimeout(() => inp.focus(), 30);
+    const done = ok => { dlg.hidden = true; $('#codeForm').onsubmit = null; $('#codeX').onclick = null; res(ok); };
+    $('#codeX').onclick = () => done(false);
+    $('#codeForm').onsubmit = async e => {
+      e.preventDefault(); const v = inp.value.trim(); if (!v) return;
+      try { const r = await fetch(API + '/check', { method: 'POST', headers: { 'X-Code': v } }); if (!r.ok) throw 0; store.set(CODE_KEY, v); toast('확인됐어요. 이제 올릴 수 있어요'); done(true); }
+      catch (e2) { msg.textContent = '코드가 맞지 않아요. 두목쿼카 선생님께 받은 코드를 넣어 주세요.'; inp.select(); }
+    };
+  });
+}
+async function withCode(fn) {
+  if (!(await needCode())) return null;
+  try { return await fn(); }
+  catch (e) { if (e.code === 401 && (await needCode())) return fn(); throw e; }
+}
+
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1800); }
 async function copy(text, msg) {
@@ -24,6 +57,7 @@ const VIEWS = ['home', 'prompter', 'guide', 'photos', 'videos', 'mine'];
 function route() {
   let v = location.hash.replace('#', '');
   if (!VIEWS.includes(v)) v = 'home';
+  if (!$('#lb').hidden) closeLb();
   $$('.view').forEach(n => n.classList.toggle('on', n.dataset.v === v));
   $$('#tabs a').forEach(a => { const on = a.dataset.v === v; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   window.scrollTo(0, 0);
@@ -55,7 +89,7 @@ function applyScripts() {
   const up = store.get(UP_KEY, null), list = BASE.map(a => Object.assign({}, a));
   if (up && up.authors) up.authors.forEach(u => {
     const i = list.findIndex(a => a.name === u.name), old = list[i];
-    const a = Object.assign({}, u, { up: { file: u.file || up.file, at: u.at || up.at } });
+    const a = Object.assign({}, u, { up: { file: u.file || up.file, at: stamp(u.at || up.at) } });
     a.cues = old && old.cues && same(old, u) ? old.cues : autoCues(u);
     if (old) list[i] = a; else list.push(a);
   });
@@ -63,7 +97,23 @@ function applyScripts() {
   return up;
 }
 const plain = t => String(t || '').replace(/\*\*/g, '');
+if ((store.get(UP_KEY, null) || {}).v !== 2) localStorage.removeItem(UP_KEY);  // 예전 브라우저 저장본은 서버본으로 바꾼다
 applyScripts();
+/* 서버의 최신 대본을 받아 온다. 촬영 중(무대가 열려 있을 때)에는 바꾸지 않는다 */
+async function syncScripts(quiet) {
+  if (!$('#stage').hidden) return;
+  try {
+    const srv = await api('/scripts'), cur = store.get(UP_KEY, null);
+    const next = srv.authors && srv.authors.length ? { v: 2, file: srv.file, at: srv.at, authors: srv.authors } : null;
+    if (JSON.stringify(next && next.at) === JSON.stringify(cur && cur.at)) return;
+    const name = (S[P.author] || {}).name;
+    next ? store.set(UP_KEY, next) : localStorage.removeItem(UP_KEY);
+    applyScripts(); P.author = Math.max(0, S.findIndex(a => a.name === name)); if (!S[P.author].cues) P.mode = 'full';
+    renderSetup(); renderMineAuthors();
+    if (!quiet) toast('최신 대본으로 바뀌었어요 · ' + (next ? next.file : '기본 대본'));
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncScripts(); });
 
 const P = Object.assign({ author: 0, mode: 'full', size: 56, speed: 4, host: true, guide: true, mirror: false, timer: true },
   store.get('yt1219.prompter', {}));
@@ -88,7 +138,7 @@ function renderSetup() {
   $('#authorHint').textContent = a.up ? a.up.at + '에 올린 ' + a.up.file + '에서 읽었어요.' + (a.title ? ' ' + a.title : '')
     : a.latest ? '댄싱봇(레고 비트) 사례로 새로 쓴 최종 원고입니다.' : '저자 6인 통합 대본(12/14)의 답변 예시입니다.';
   const up = store.get(UP_KEY, null);
-  $('#scriptSrc').innerHTML = up ? '올린 대본으로 바뀐 출연자 <b>' + up.authors.length + '명</b> · 마지막: ' + esc(up.file) + ' (' + esc(up.at) + ')' : '지금 대본: <b>기본</b> (저자 6인 통합본 + 김햇살 댄싱봇 최신본)';
+  $('#scriptSrc').innerHTML = up ? '<i class="live"></i>모든 기기 공통 최신본 · 출연자 <b>' + up.authors.length + '명</b> · 마지막 ' + esc(up.file) + ' (' + stamp(up.at) + ')' : '지금 대본: <b>기본</b> (저자 6인 통합본 + 김햇살 댄싱봇 최신본)';
   $('#scriptReset').hidden = !up;
   $$('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === P.mode));
   $('#modeSeg [data-m=cue]').disabled = !a.cues;
@@ -108,16 +158,20 @@ async function loadScript(file) {
   const d = $('#scriptDrop'); d.classList.add('busy');
   try {
     const authors = await YTHwpx.read(file);
-    const now = new Date();
-    const at = (now.getMonth() + 1) + '/' + now.getDate() + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-    const prev = (store.get(UP_KEY, null) || {}).authors || [], fresh = authors.map(a => Object.assign(a, { file: file.name, at }));
-    // 앞서 올린 대본에 이름이 같은 출연자만 새 대본으로 바꿔 쌓는다
-    store.set(UP_KEY, { file: file.name, at, authors: prev.filter(p => !fresh.some(a => a.name === p.name)).concat(fresh) });
+    const saved = await withCode(async () => {
+      // 서버의 지금 대본에, 이름이 같은 출연자만 새 대본으로 바꿔 쌓는다
+      const srv = await api('/scripts'), at = Date.now();
+      const fresh = authors.map(a => Object.assign(a, { file: file.name, at }));
+      const merged = (srv.authors || []).filter(p => !fresh.some(a => a.name === p.name)).concat(fresh);
+      return api('/scripts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: file.name, authors: merged }) });
+    });
+    if (!saved) return;
+    store.set(UP_KEY, { v: 2, file: saved.file, at: saved.at, authors: saved.authors });
     applyScripts();
     const first = S.findIndex(a => a.name === authors[0].name);
     P.author = first < 0 ? 0 : first; if (!S[P.author].cues) P.mode = 'full'; saveP();
     renderSetup(); renderMineAuthors && renderMineAuthors();
-    toast(authors.map(a => a.name).join('·') + ' 대본을 불러왔어요');
+    toast(authors.map(a => a.name).join('·') + ' 대본을 올렸어요. 모든 기기에 바로 반영돼요');
   } catch (e) { toast(e.message || '대본을 읽지 못했어요'); }
   finally { d.classList.remove('busy'); $('#scriptFile').value = ''; }
 }
@@ -128,11 +182,18 @@ function dropZone(el, onFiles) {
   el.addEventListener('drop', e => onFiles([...e.dataTransfer.files]));
 }
 dropZone($('#scriptDrop'), f => loadScript(f[0]));
-$('#scriptReset').addEventListener('click', () => {
-  const name = S[P.author] && S[P.author].name;
-  localStorage.removeItem(UP_KEY); applyScripts();
-  P.author = Math.max(0, S.findIndex(a => a.name === name)); saveP(); renderSetup(); renderMineAuthors();
-  toast('기본 대본으로 되돌렸어요');
+$('#scriptReset').addEventListener('click', async () => {
+  const b = $('#scriptReset');
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '한 번 더 누르면 모든 기기가 기본 대본으로 돌아가요'; setTimeout(() => { b.dataset.sure = ''; b.textContent = '기본 대본으로 되돌리기'; }, 3500); return; }
+  b.dataset.sure = ''; b.textContent = '기본 대본으로 되돌리기';
+  try {
+    const ok = await withCode(() => api('/scripts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: '', authors: [] }) }));
+    if (!ok) return;
+    const name = S[P.author] && S[P.author].name;
+    localStorage.removeItem(UP_KEY); applyScripts();
+    P.author = Math.max(0, S.findIndex(a => a.name === name)); saveP(); renderSetup(); renderMineAuthors();
+    toast('기본 대본으로 되돌렸어요');
+  } catch (e) { toast(e.message); }
 });
 $('#modeSeg').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b || b.disabled) return; P.mode = b.dataset.m; saveP(); renderSetup(); });
 $('#sizeR').addEventListener('input', e => { P.size = +e.target.value; $('#sizeV').textContent = P.size + 'px'; saveP(); });
@@ -300,106 +361,143 @@ document.addEventListener('pointerout', e => { const v = e.target.closest('.mi v
 document.addEventListener('click', e => { const c = e.target.closest('.mi'); if (c && !e.target.closest('.use')) openLb(c.dataset.id); });
 
 /* ---------- 큐시트 ---------- */
-$('#guideList').innerHTML = (M.guide || []).map(g =>
-  '<article class="gi"><div class="gl"><span class="tm">' + esc(g.tag) + ' · ' + esc(g.time) + '</span><h3>' + esc(g.title) + '</h3><p>' + esc(g.tip) + '</p>' +
+$('#guideTabs').innerHTML = (M.guide || []).map((g, i) => '<button type="button" class="chip" data-g="' + i + '" aria-pressed="' + (i === 0) + '">' + esc(g.tag) + '</button>').join('');
+$('#guideTabs').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (!b) return; $$('#guideTabs .chip').forEach(c => c.setAttribute('aria-pressed', c === b)); $$('#guideList .gi').forEach((g, i) => g.hidden = i !== +b.dataset.g); });
+$('#guideList').innerHTML = (M.guide || []).map((g, gi) =>
+  '<article class="gi"' + (gi ? ' hidden' : '') + '><div class="gl"><span class="tm">' + esc(g.tag) + ' · ' + esc(g.time) + '</span><h3>' + esc(g.title) + '</h3><p>' + esc(g.tip) + '</p>' +
     '<div class="subs">' + (g.subs || []).map(s => '<div class="sub"><span>' + esc(s.t) + (s.n ? '<small>' + esc(s.n) + '</small>' : '') + '</span><button type="button" data-copy="' + esc(s.t) + '">자막 복사</button></div>').join('') + '</div></div>' +
     '<div class="gr">' + g.items.filter(id => byId[id]).map(id => card(byId[id], true)).join('') + '</div></article>').join('');
 document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) { e.stopPropagation(); copy(b.dataset.copy, '자막을 복사했어요'); } }, true);
 
-/* ---------- 저자 자료함 (IndexedDB, 이 브라우저에만 저장) ---------- */
-const DB = (() => {
-  let dbp;
-  const open = () => dbp || (dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('yt1219', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'id' });
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-  }));
-  const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('files', mode), st = t.objectStore('files'); const out = fn(st); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
-  return {
-    all: () => tx('readonly', s => s.getAll()),
-    put: v => tx('readwrite', s => s.put(v)),
-    del: id => tx('readwrite', s => s.delete(id))
-  };
-})();
+/* ---------- 저자 자료함 (서버 공유: 누구나 보고 받기, 올리기는 업로드 코드) ---------- */
 const USES = ['', '오프닝', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', '마무리'];
 const useLabel = u => u ? (u[0] === 'Q' ? '질문 ' + u.slice(1) : u) : '어디든';
-let mine = [], mineAuthor = null;
+let mine = [], mineAuthor = null, mineKind = 'all', mineLoaded = false;
 const fileKind = f => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name) ? 'video' : 'photo';
 const kb = b => b > 1048576 ? (b / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(b / 1024)) + 'KB';
+const fUrl = (m, dl) => API + '/f/' + m.id + (dl ? '?dl=1&name=' + encodeURIComponent(zipName(m)) : '');
+const tUrl = m => API + '/t/' + m.id;
 
 function thumbOf(blob, kind) {
   return new Promise(res => {
-    const url = URL.createObjectURL(blob), done = (el, w, h, dur) => {
+    const url = URL.createObjectURL(blob);
+    const done = (el, w, h, dur) => {
       try {
         const k = Math.min(1, 640 / Math.max(w, h)), c = document.createElement('canvas');
         c.width = Math.round(w * k); c.height = Math.round(h * k);
         c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
-        res({ thumb: c.toDataURL('image/jpeg', .8), w, h, dur });
-      } catch (e) { res({}); }
-      URL.revokeObjectURL(url);
+        c.toBlob(b => { URL.revokeObjectURL(url); res({ thumb: b, w, h, dur }); }, 'image/jpeg', .82);
+      } catch (e) { URL.revokeObjectURL(url); res({}); }
     };
     const fail = () => { URL.revokeObjectURL(url); res({}); };
     if (kind === 'video') {
       const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.playsInline = true;
       v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 3); };
       v.onseeked = () => done(v, v.videoWidth, v.videoHeight, v.duration);
-      v.onerror = fail; setTimeout(fail, 15000); v.src = url;
-    } else {
-      const im = new Image(); im.onload = () => done(im, im.naturalWidth, im.naturalHeight); im.onerror = fail; im.src = url;
-    }
+      v.onerror = fail; setTimeout(fail, 20000); v.src = url;
+    } else { const im = new Image(); im.onload = () => done(im, im.naturalWidth, im.naturalHeight); im.onerror = fail; im.src = url; }
   });
+}
+/* 진행률이 보이는 전송 */
+function xhr(method, path, body, headers, onProg) {
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest(); x.open(method, API + path);
+    const code = store.get(CODE_KEY, ''); if (code) x.setRequestHeader('X-Code', code);
+    Object.entries(headers || {}).forEach(([k, v]) => x.setRequestHeader(k, v));
+    x.upload.onprogress = e => onProg && e.lengthComputable && onProg(e.loaded);
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {} x.status < 300 ? res(j) : rej(Object.assign(new Error(j.error || '올리지 못했어요'), { code: x.status })); };
+    x.onerror = () => rej(new Error('네트워크가 끊겼어요')); x.send(body);
+  });
+}
+const PART = 48 * 1024 * 1024;
+async function sendFile(f, meta, onProg) {
+  const H = { 'X-Meta': encodeURIComponent(JSON.stringify(meta)) };
+  if (f.size <= 90 * 1024 * 1024) return xhr('POST', '/upload', f, H, onProg);
+  const { id } = await api('/mpu/create', { method: 'POST', headers: H });
+  const parts = [];
+  for (let i = 0, n = 1; i < f.size; i += PART, n++) {
+    const base = i; parts.push(await xhr('PUT', '/mpu/' + id + '/' + n, f.slice(i, i + PART), {}, l => onProg(base + l)));
+  }
+  return api('/mpu/' + id + '/complete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parts }) });
 }
 async function addMine(files) {
   if (!mineAuthor) return;
   const list = files.filter(f => /^(image|video)\//.test(f.type) || /\.(heic|heif|mp4|mov|m4v|webm|jpe?g|png|webp)$/i.test(f.name));
   if (!list.length) { toast('사진이나 영상 파일만 올릴 수 있어요'); return; }
-  const d = $('#mineDrop'); d.classList.add('busy');
-  let ok = 0;
+  if (!(await needCode())) return;
+  const q = $('#mineQueue'), author = mineAuthor, total = list.reduce((s, f) => s + f.size, 0);
+  let doneBytes = 0, ok = 0;
+  q.hidden = false;
+  const draw = (name, cur) => { const pct = Math.min(100, Math.round((doneBytes + cur) / total * 100));
+    q.innerHTML = '<div class="qrow"><b>' + esc(author) + ' 선생님 자료 올리는 중 · ' + (ok + 1) + '/' + list.length + '</b><span>' + esc(name) + ' · ' + pct + '%</span></div><div class="qbar"><i style="width:' + pct + '%"></i></div>'; };
   for (const f of list) {
-    $('#mineDropT').textContent = '올리는 중… ' + (ok + 1) + '/' + list.length;
-    const kind = fileKind(f), meta = await thumbOf(f, kind);
-    try { await DB.put(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), author: mineAuthor, kind, name: f.name, type: f.type, size: f.size, at: Date.now(), use: '', blob: f }, meta)); ok++; }
-    catch (e) { toast('저장 공간이 부족해요. 큰 영상은 나눠 올려 주세요'); break; }
+    draw(f.name, 0);
+    try {
+      const kind = fileKind(f), t = await thumbOf(f, kind);
+      const meta = { author, use: '', name: f.name, type: f.type, kind, w: t.w || 0, h: t.h || 0, dur: t.dur || 0 };
+      let r;
+      try { r = await sendFile(f, meta, l => draw(f.name, l)); }
+      catch (e) { if (e.code === 401 && (await needCode())) r = await sendFile(f, meta, l => draw(f.name, l)); else throw e; }
+      if (t.thumb) await xhr('PUT', '/t/' + r.id, t.thumb, { 'Content-Type': 'image/jpeg' });
+      ok++;
+    } catch (e) { toast(f.name + ': ' + e.message); }
+    doneBytes += f.size;
   }
-  d.classList.remove('busy'); $('#mineFile').value = '';
-  await refreshMine(); toast(ok + '개를 ' + mineAuthor + ' 선생님 자료함에 넣었어요');
+  q.hidden = true; $('#mineFile').value = '';
+  await refreshMine(); toast(ok + '개를 ' + author + ' 선생님 자료함에 올렸어요');
 }
-async function refreshMine() { try { mine = (await DB.all()) || []; } catch (e) { mine = []; } renderMineAuthors(); }
+async function refreshMine() {
+  try { mine = (await api('/list')).items || []; mineLoaded = true; $('#mineErr').hidden = true; }
+  catch (e) { $('#mineErr').hidden = false; }
+  renderMineAuthors();
+}
 function renderMineAuthors() {
   const names = [...new Set(S.map(a => a.name).concat(mine.map(m => m.author)))];
   if (!mineAuthor || !names.includes(mineAuthor)) mineAuthor = (S[P.author] || {}).name || names[0];
   $('#mineAuthors').innerHTML = names.map(n => { const c = mine.filter(m => m.author === n).length;
-    return '<button type="button" class="chip" data-n="' + esc(n) + '" aria-pressed="' + (n === mineAuthor) + '">' + esc(n) + (c ? ' <span class="n">' + c + '</span>' : '') + '</button>'; }).join('');
-  $('#mineDropT').textContent = mineAuthor + ' 선생님 사진·영상 올리기';
-  const own = mine.filter(m => m.author === mineAuthor).sort((a, b) => a.at - b.at);
-  $('#mineCount').textContent = mineAuthor + ' 선생님 자료 ' + own.length + '개' + (own.length ? ' · ' + kb(own.reduce((s, m) => s + m.size, 0)) : '');
-  $('#mineZip').disabled = $('#mineClear').disabled = !own.length;
-  $('.minebar').hidden = !own.length; $('#mineEmpty').hidden = !!own.length;
-  $('#mineGrid').innerHTML = own.map((m, i) =>
+    return '<button type="button" class="achip" data-n="' + esc(n) + '" aria-pressed="' + (n === mineAuthor) + '"><b>' + esc(n) + '</b><span>' + (c ? '자료 ' + c : '아직 없음') + '</span></button>'; }).join('');
+  const a = S.find(x => x.name === mineAuthor) || {};
+  const own = mine.filter(m => m.author === mineAuthor);
+  const np = own.filter(m => m.kind !== 'video').length, nv = own.length - np;
+  $('#mineHead').innerHTML = '<div><span class="kick">저자</span><h3>' + esc(mineAuthor) + ' 선생님</h3><p>' + esc(a.title || '') + '</p></div>' +
+    '<div class="stat"><b>' + np + '</b><span>사진</span></div><div class="stat"><b>' + nv + '</b><span>영상</span></div><div class="stat"><b>' + (own.length ? kb(own.reduce((s, m) => s + m.size, 0)) : '0') + '</b><span>용량</span></div>';
+  $('#mineDropT').textContent = mineAuthor + ' 선생님 자료 올리기';
+  $('#mineKinds').innerHTML = [['all', '전체 ' + own.length], ['photo', '사진 ' + np], ['video', '영상 ' + nv]].map(([k, l]) => '<button type="button" class="chip" data-k="' + k + '" aria-pressed="' + (k === mineKind) + '">' + l + '</button>').join('');
+  $('#mineZip').disabled = !own.length;
+  const view = own.filter(m => mineKind === 'all' || (mineKind === 'video') === (m.kind === 'video'))
+    .sort((x, y) => (USES.indexOf(x.use) || 99) - (USES.indexOf(y.use) || 99) || x.at - y.at);
+  $('#mineEmpty').hidden = !!own.length || !mineLoaded;
+  $('#mineGrid').innerHTML = view.map(m =>
     '<div class="mi" data-id="u:' + m.id + '" role="button" tabindex="0">' +
-      '<div class="th">' + (m.thumb ? '<img src="' + m.thumb + '" alt="">' : '<span class="ph">' + esc((m.name.split('.').pop() || '').toUpperCase()) + ' · 미리보기 없음</span>') +
-      '<span class="badge">' + (m.kind === 'video' ? '영상' : '사진') + ' ' + String(i + 1).padStart(2, '0') + '</span>' + (m.dur ? '<span class="dur">' + mmss(m.dur) + '</span>' : '') + '</div>' +
-      '<div class="cap"><b>' + esc(m.name) + '</b><span>' + kb(m.size) + (m.w ? ' · ' + m.w + '×' + m.h : '') + '</span>' +
+      '<div class="th">' + (m.thumb ? '<img src="' + tUrl(m) + '" alt="" loading="lazy">' : '<span class="ph">' + esc((m.name.split('.').pop() || '').toUpperCase()) + ' · 미리보기 없음</span>') +
+      '<span class="badge">' + (m.kind === 'video' ? '영상' : '사진') + (m.use ? ' · ' + esc(useLabel(m.use)) : '') + '</span>' + (m.dur ? '<span class="dur">' + mmss(m.dur) + '</span>' : '') + '</div>' +
+      '<div class="cap"><b>' + esc(m.name) + '</b><span>' + kb(m.size) + (m.w ? ' · ' + m.w + '×' + m.h : '') + ' · ' + stamp(m.at) + '</span>' +
       '<div class="use"><select data-use="' + m.id + '" aria-label="쓸 곳">' + USES.map(u => '<option value="' + u + '"' + (u === m.use ? ' selected' : '') + '>' + (u ? useLabel(u) + '에 쓰기' : '쓸 곳 고르기') + '</option>').join('') + '</select>' +
-      '<button type="button" class="del" data-del="' + m.id + '">지우기</button></div></div></div>').join('');
+      '<a class="dl" href="' + fUrl(m, 1) + '" download title="받기" aria-label="받기">받기</a><button type="button" class="del" data-del="' + m.id + '">지우기</button></div></div></div>').join('');
 }
-$('#mineAuthors').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b) { mineAuthor = b.dataset.n; renderMineAuthors(); } });
+$('#mineAuthors').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b) { mineAuthor = b.dataset.n; mineKind = 'all'; renderMineAuthors(); } });
+$('#mineKinds').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { mineKind = b.dataset.k; renderMineAuthors(); } });
 $('#mineFile').addEventListener('change', e => addMine([...e.target.files]));
 dropZone($('#mineDrop'), addMine);
-$('#mineGrid').addEventListener('change', async e => { const s = e.target.closest('[data-use]'); if (!s) return; const m = mine.find(x => x.id === s.dataset.use); m.use = s.value; await DB.put(m); toast(useLabel(m.use) + '에 쓸 자료로 표시했어요'); });
+$('#mineGrid').addEventListener('change', async e => {
+  const s = e.target.closest('[data-use]'); if (!s) return; const m = mine.find(x => x.id === s.dataset.use), prev = m.use;
+  try { const r = await withCode(() => api('/m/' + m.id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use: s.value }) }));
+    if (!r) { s.value = prev; return; } m.use = r.use; renderMineAuthors(); toast(useLabel(m.use) + '에 쓸 자료로 표시했어요'); }
+  catch (er) { s.value = prev; toast(er.message); }
+});
 $('#mineGrid').addEventListener('click', async e => {
-  const d = e.target.closest('[data-del]'); if (d) { e.stopPropagation(); await DB.del(d.dataset.del); await refreshMine(); toast('지웠어요'); return; }
+  const d = e.target.closest('[data-del]');
+  if (d) {
+    e.stopPropagation();
+    if (d.dataset.sure !== '1') { d.dataset.sure = '1'; d.textContent = '정말 지울까요?'; setTimeout(() => { d.dataset.sure = ''; d.textContent = '지우기'; }, 3000); return; }
+    try { const r = await withCode(() => api('/f/' + d.dataset.del, { method: 'DELETE' })); if (r) { await refreshMine(); toast('지웠어요'); } } catch (er) { toast(er.message); }
+    return;
+  }
   if (e.target.closest('.use')) e.stopPropagation();
 }, true);
 $('#mineGrid').addEventListener('keydown', e => { const c = e.target.closest('.mi'); if (c && (e.key === 'Enter' || e.key === ' ') && e.target === c) { e.preventDefault(); openLb(c.dataset.id); } });
-$('#mineClear').addEventListener('click', async () => {
-  const own = mine.filter(m => m.author === mineAuthor); if (!own.length) return;
-  const b = $('#mineClear');
-  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '한 번 더 누르면 ' + own.length + '개를 지워요'; setTimeout(() => { b.dataset.sure = ''; b.textContent = '이 저자 자료 모두 지우기'; }, 3000); return; }
-  b.dataset.sure = ''; b.textContent = '이 저자 자료 모두 지우기';
-  for (const m of own) await DB.del(m.id); await refreshMine(); toast('모두 지웠어요');
-});
-function zipName(m, i) {
+function zipName(m) {
+  const own = mine.filter(x => x.author === m.author).sort((a, b) => a.at - b.at), i = own.indexOf(m);
   const ext = (m.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
   const base = m.name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
   return [m.author, m.use || '기타', (m.kind === 'video' ? 'V' : 'P') + String(i + 1).padStart(2, '0'), base].join('_') + ext;
@@ -425,36 +523,37 @@ async function makeZip(entries) {
   return new Blob(parts.concat(central, [e]), { type: 'application/zip' });
 }
 $('#mineZip').addEventListener('click', async () => {
-  const rank = u => USES.indexOf(u) || 99;
-  const own = mine.filter(m => m.author === mineAuthor).sort((a, b) => a.at - b.at).map((m, i) => Object.assign({}, m, { zn: zipName(m, i) }))
-    .sort((a, b) => rank(a.use) - rank(b.use) || a.at - b.at);
+  const own = mine.filter(m => m.author === mineAuthor).sort((a, b) => (USES.indexOf(a.use) || 99) - (USES.indexOf(b.use) || 99) || a.at - b.at);
   if (!own.length) return;
-  const b = $('#mineZip'); b.disabled = true; b.textContent = '묶는 중…';
+  const b = $('#mineZip'); b.disabled = true;
   try {
-    const list = own.map(m => ({ name: m.zn, blob: m.blob }));
+    const list = [];
+    for (const [i, m] of own.entries()) { b.textContent = '받는 중 ' + (i + 1) + '/' + own.length; list.push({ name: zipName(m), blob: await (await fetch(fUrl(m))).blob() }); }
     list.push({ name: '_읽어주세요.txt', blob: new Blob(['﻿' + mineAuthor + ' 선생님 자료 ' + own.length + '개\r\n파일 이름: 저자_쓸곳(오프닝·Q1~Q5·마무리·기타)_번호_원래이름\r\n\r\n' + own.map((m, i) => list[i].name + '  ← ' + useLabel(m.use)).join('\r\n') + '\r\n\r\n1219 저자 인터뷰 촬영 키트 · ' + SITE + '\r\n'], { type: 'text/plain' }) });
+    b.textContent = '묶는 중…';
     const z = await makeZip(list), a = document.createElement('a');
     a.href = URL.createObjectURL(z); a.download = '1219_' + mineAuthor + '_자료.zip'; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     toast('ZIP을 만들었어요');
   } catch (e) { toast('ZIP을 만들지 못했어요'); }
-  b.disabled = false; b.textContent = 'ZIP으로 받기';
+  b.disabled = false; b.textContent = '이 저자 자료 ZIP으로 받기';
 });
 function openMineLb(id) {
   const m = mine.find(x => x.id === id); if (!m) return;
-  lbCur = { name: zipName(m, mine.filter(x => x.author === m.author).sort((a, b) => a.at - b.at).indexOf(m)) };
-  if (lbUrl) URL.revokeObjectURL(lbUrl); lbUrl = URL.createObjectURL(m.blob);
-  $('#lbMedia').innerHTML = m.kind === 'video' ? '<video src="' + lbUrl + '" controls autoplay playsinline></video>' : (m.thumb ? '<img src="' + lbUrl + '" alt="">' : '<p style="color:#fff;padding:40px">이 브라우저에서는 미리 볼 수 없는 형식이에요</p>');
+  lbCur = { name: zipName(m) };
+  $('#lbMedia').innerHTML = m.kind === 'video' ? '<video src="' + fUrl(m) + '" ' + (m.thumb ? 'poster="' + tUrl(m) + '" ' : '') + 'controls autoplay playsinline></video>' : (m.thumb ? '<img src="' + fUrl(m) + '" alt="">' : '<p style="color:#fff;padding:40px">브라우저에서 미리 볼 수 없는 형식이에요. 받아서 열어 주세요.</p>');
   $('#lbT').textContent = m.author + ' · ' + m.name;
-  $('#lbD').textContent = '저자 자료함에 올린 파일이에요. ' + useLabel(m.use) + '에 쓸 자료로 표시돼 있어요.';
-  $('#lbMeta').innerHTML = [['저자', m.author], ['크기', m.w ? m.w + '×' + m.h + (m.dur ? ' · ' + mmss(m.dur) : '') : '-'], ['용량', kb(m.size)], ['쓸 곳', useLabel(m.use)]].map(([a, b]) => '<dt>' + esc(a) + '</dt><dd>' + esc(b) + '</dd>').join('');
-  const a = $('#lbDl'); a.href = lbUrl; a.setAttribute('download', lbCur.name); a.removeAttribute('target'); a.textContent = '이 파일 받기';
+  $('#lbD').textContent = m.author + ' 선생님이 올린 자료예요. ' + useLabel(m.use) + '에 쓸 자료로 표시돼 있어요.';
+  $('#lbMeta').innerHTML = [['저자', m.author], ['크기', m.w ? m.w + '×' + m.h + (m.dur ? ' · ' + mmss(m.dur) : '') : '-'], ['용량', kb(m.size)], ['쓸 곳', useLabel(m.use)], ['올린 때', stamp(m.at)]].map(([a, b]) => '<dt>' + esc(a) + '</dt><dd>' + esc(b) + '</dd>').join('');
+  const a = $('#lbDl'); a.href = fUrl(m, 1); a.setAttribute('download', lbCur.name); a.removeAttribute('target'); a.textContent = '원본 받기';
   $('#lb').hidden = false; $('#lbX').focus();
 }
+$('#mineRetry').addEventListener('click', refreshMine);
+window.addEventListener('hashchange', () => { if (location.hash === '#mine') refreshMine(); });
 refreshMine();
 
 /* ---------- 크게 보기 ---------- */
-let lbCur = null, lbUrl = '';
+let lbCur = null;
 function openLb(id) {
   if (String(id).startsWith('u:')) return openMineLb(id.slice(2));
   const m = byId[id]; if (!m) return; lbCur = m;
@@ -470,7 +569,7 @@ function openLb(id) {
   else { a.removeAttribute('download'); a.target = '_blank'; a.rel = 'noopener'; a.textContent = '배포 사이트에서 원본 받기'; }
   $('#lb').hidden = false; $('#lbX').focus();
 }
-function closeLb() { $('#lb').hidden = true; $('#lbMedia').innerHTML = ''; if (lbUrl) { URL.revokeObjectURL(lbUrl); lbUrl = ''; } }
+function closeLb() { $('#lb').hidden = true; $('#lbMedia').innerHTML = ''; }
 $('#lbX').addEventListener('click', closeLb);
 $('#lb').addEventListener('click', e => { if (e.target.id === 'lb') closeLb(); });
 $('#lbCopy').addEventListener('click', () => lbCur && copy(lbCur.name, '파일 이름을 복사했어요'));
@@ -478,4 +577,15 @@ $('#lbCopy').addEventListener('click', () => lbCur && copy(lbCur.name, '파일 �
 renderSetup();
 renderMineAuthors();
 route();
+syncScripts(true);
+/* 들어오면 한 번: 김성곤 교수님 채널 인사 */
+(function hello() {
+  const h = $('#hello'); let seen = false; try { seen = sessionStorage.getItem('yt1219.hello'); } catch (e) {}
+  const close = () => { h.hidden = true; try { sessionStorage.setItem('yt1219.hello', '1'); } catch (e) {} };
+  $('#helloX').addEventListener('click', close);
+  h.addEventListener('click', e => { if (e.target === h) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !h.hidden) close(); });
+  $$('#hello a').forEach(a => a.addEventListener('click', close));
+  if (!seen) setTimeout(() => { h.hidden = false; $('#helloX').focus(); }, 350);
+})();
 }
