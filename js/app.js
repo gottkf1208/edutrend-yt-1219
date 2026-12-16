@@ -452,7 +452,7 @@ async function refreshMine() {
   renderMineAuthors();
 }
 function renderMineAuthors() {
-  const names = [...new Set(S.map(a => a.name).concat(mine.map(m => m.author)))];
+  const names = [...new Set(S.map(a => a.name).concat(mine.map(m => m.author)))].filter(n => n && n[0] !== '_');
   if (!mineAuthor || !names.includes(mineAuthor)) mineAuthor = (S[P.author] || {}).name || names[0];
   $('#mineAuthors').innerHTML = names.map(n => { const c = mine.filter(m => m.author === n).length;
     return '<button type="button" class="achip" data-n="' + esc(n) + '" aria-pressed="' + (n === mineAuthor) + '"><b>' + esc(n) + '</b><span>' + (c ? '자료 ' + c : '아직 없음') + '</span></button>'; }).join('');
@@ -578,14 +578,35 @@ renderSetup();
 renderMineAuthors();
 route();
 syncScripts(true);
-/* 들어오면 한 번: 김성곤 교수님 채널 인사 */
+/* 들어올 때마다(새로고침 포함): 김성곤 교수님 인사 + 축하 효과 */
 (function hello() {
-  const h = $('#hello'); let seen = false; try { seen = sessionStorage.getItem('yt1219.hello'); } catch (e) {}
-  const close = () => { h.hidden = true; try { sessionStorage.setItem('yt1219.hello', '1'); } catch (e) {} };
+  const h = $('#hello'), cv = $('#helloFx'), cx = cv.getContext('2d');
+  const C = ['#00A2D3', '#7FDBF6', '#1f3460', '#c4142d', '#ffffff', '#060606'];
+  let parts = [], raf = 0;
+  const burst = (x, y, n, power) => { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = power * (.35 + Math.random());
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * .5, r: 4 + Math.random() * 6, rot: Math.random() * 6, vr: (Math.random() - .5) * .3, c: C[i % C.length], s: Math.random() < .3 ? 2 : Math.random() < .5 ? 1 : 0, life: 1 }); } };
+  const tick = () => {
+    const w = cv.width = innerWidth * devicePixelRatio, ht = cv.height = innerHeight * devicePixelRatio;
+    cx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); cx.clearRect(0, 0, w, ht);
+    parts = parts.filter(p => p.life > 0 && p.y < innerHeight + 30);
+    parts.forEach(p => { p.vy += .16; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life -= .006;
+      cx.save(); cx.globalAlpha = Math.min(1, p.life * 2); cx.translate(p.x, p.y); cx.rotate(p.rot); cx.fillStyle = p.c;
+      if (p.s === 2) { cx.beginPath(); for (let k = 0; k < 8; k++) { const rr = k % 2 ? p.r * .38 : p.r; cx.lineTo(Math.cos(k * Math.PI / 4) * rr, Math.sin(k * Math.PI / 4) * rr); } cx.fill(); }
+      else if (p.s === 1) { cx.beginPath(); cx.arc(0, 0, p.r * .45, 0, 7); cx.fill(); }
+      else cx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2);
+      cx.restore(); });
+    raf = parts.length && !h.hidden ? requestAnimationFrame(tick) : 0;
+  };
+  const go = () => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = $('#hello .hl-ph').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    burst(x, y, 90, 11); setTimeout(() => { burst(innerWidth * .12, innerHeight * .9, 45, 13); burst(innerWidth * .88, innerHeight * .9, 45, 13); }, 380);
+    setTimeout(() => burst(x, y, 50, 8), 900);
+    if (!raf) raf = requestAnimationFrame(tick); };
+  const close = () => { h.hidden = true; parts = []; };
   $('#helloX').addEventListener('click', close);
   h.addEventListener('click', e => { if (e.target === h) close(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !h.hidden) close(); });
-  $$('#hello a').forEach(a => a.addEventListener('click', close));
-  if (!seen) setTimeout(() => { h.hidden = false; $('#helloX').focus(); }, 350);
+  $('#hello .hl-ph').addEventListener('click', go);
+  setTimeout(() => { h.hidden = false; $('#helloX').focus(); setTimeout(go, 250); }, 300);
 })();
 }
