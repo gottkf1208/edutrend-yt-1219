@@ -1,5 +1,7 @@
 {
 'use strict';
+const ART = { '김햇살': ['kimhs', '피지컬 AI 교육'], '김성문': ['kimsm', '바이브 코딩과 수업 설계'], '이민재': ['leemj', '콘텐츠 인플레이션'], '조재범': ['chojb', '교권과 미래 교육'], '윤지선': ['yunjs', '우리가 지켜야 할 교실'], '이준권': ['leejk', '조용한 귀환'] };
+const artImg = n => ART[n] ? '<img src="assets/authors/' + ART[n][0] + '.webp" alt="" loading="lazy">' : '<span class="mono">' + String(n || '?').slice(0, 1) + '</span>';
 const BASE = window.YT_SCRIPTS || [], S = [], M = window.YT_MEDIA || { photos: [], videos: [], guide: [] };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,10 +55,16 @@ const mmss = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + 
 const secOf = t => { const [a, b] = t.split(':').map(Number); return a * 60 + b; };
 
 /* ---------- 라우팅 ---------- */
-const VIEWS = ['home', 'prompter', 'guide', 'photos', 'videos', 'mine'];
+let mineTab = 'photo', pOpen = false;
+const VIEWS = ['home', 'prompter', 'mine'];
+const OLD = { guide: 'cue', cue: 'cue', photos: 'photo', videos: 'video', script: 'script' };   // 예전 주소는 저자별 자료함의 해당 칸으로
 function route() {
   let v = location.hash.replace('#', '');
+  if (OLD[v]) { mineTab = OLD[v]; if (typeof renderMineAuthors === 'function' && mineReady) renderMineAuthors(); history.replaceState(null, '', '#mine'); v = 'mine'; }
+  let pick = null;
+  if (v.startsWith('prompter/')) { pick = decodeURIComponent(v.slice(9)); v = 'prompter'; }
   if (!VIEWS.includes(v)) v = 'home';
+  if (v === 'prompter' && typeof renderSetup === 'function' && P) { const i = pick == null ? -1 : S.findIndex(a => a.name === pick); pOpen = i >= 0; if (pOpen && P.author !== i) { P.author = i; if (!S[i].cues) P.mode = 'full'; saveP(); } renderSetup(); }
   if (!$('#lb').hidden) closeLb();
   $$('.view').forEach(n => n.classList.toggle('on', n.dataset.v === v));
   $$('#tabs a').forEach(a => { const on = a.dataset.v === v; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
@@ -66,8 +74,6 @@ window.addEventListener('hashchange', route);
 
 /* ---------- 홈 ---------- */
 (function home() {
-  $('#nPhotos').textContent = M.photos.length;
-  $('#nVideos').textContent = M.videos.length;
   const now = new Date(), d = new Date(2026, 11, 19);
   const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const diff = Math.round((d - t0) / 86400000);
@@ -132,11 +138,15 @@ function segments(a) {
 const fmt = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 
 function renderSetup() {
-  $('#authorChips').innerHTML = S.map((a, i) =>
-    '<button type="button" class="chip" data-i="' + i + '" aria-pressed="' + (i === P.author) + '">' + (a.up ? '<i class="up" title="올린 대본"></i>' : '') + esc(a.name) + (a.latest && !a.up ? ' <small>최신</small>' : '') + '</button>').join('');
+  $('#pPick').hidden = pOpen; $('#pMain').hidden = !pOpen;
+  $('#pLead').textContent = pOpen ? '시작을 누르면 3초 뒤 글이 흐릅니다. 스페이스로 멈추고, 좌우 화살표로 질문을 넘겨요.' : '오늘 카메라 앞에 설 저자를 골라 주세요. 카드를 누르면 그 선생님 프롬프터가 열려요.';
+  $('#pCards').innerHTML = S.map((a, i) => { const k = ART[a.name];
+    return '<a class="pcard" href="#prompter/' + encodeURIComponent(a.name) + '"><span class="art">' + artImg(a.name) + '</span>' +
+      '<span class="pc-b">' + (k ? '<span class="kw">' + esc(k[1]) + '</span>' : '') + '<b>' + esc(a.name) + ' <small>선생님</small></b><span class="tt">' + esc(a.title || '') + '</span>' +
+      '<span class="st">' + (a.up ? '<i class="live"></i>최신 원고 · ' + esc(a.up.at) : a.latest ? '<i class="live"></i>최신 원고' : '<i class="dot0"></i>기본 대본 (12/14)') + ' · 질문 ' + a.qs.length + '개</span></span><span class="pc-go">프롬프터 열기 →</span></a>'; }).join('');
   const a = S[P.author];
-  $('#authorHint').textContent = a.up ? a.up.at + '에 올린 ' + a.up.file + '에서 읽었어요.' + (a.title ? ' ' + a.title : '')
-    : a.latest ? '댄싱봇(레고 비트) 사례로 새로 쓴 최종 원고입니다.' : '저자 6인 통합 대본(12/14)의 답변 예시입니다.';
+  $('#pWho').innerHTML = '<span class="art sm">' + artImg(a.name) + '</span><span><b>' + esc(a.name) + ' 선생님</b><small>' + esc(a.title || '') + ' · ' + esc(a.up ? a.up.at + ' ' + a.up.file : a.latest ? '댄싱봇 사례 최종 원고' : '저자 6인 통합 대본(12/14)') + '</small></span>';
+  $('#pNav').innerHTML = S.map((x, i) => '<a href="#prompter/' + encodeURIComponent(x.name) + '" class="pn' + (i === P.author ? ' on' : '') + '" title="' + esc(x.name) + '">' + esc(x.name) + '</a>').join('');
   const up = store.get(UP_KEY, null);
   $('#scriptSrc').innerHTML = up ? '<i class="live"></i>모든 기기 공통 최신본 · 출연자 <b>' + up.authors.length + '명</b> · 마지막 ' + esc(up.file) + ' (' + stamp(up.at) + ')' : '지금 대본: <b>기본</b> (저자 6인 통합본 + 김햇살 댄싱봇 최신본)';
   $('#scriptReset').hidden = !up;
@@ -152,7 +162,6 @@ function renderSetup() {
       (s.ans ? '<span class="a">' + esc(plain(s.ans)) + '</span>' : '') +
       '<span class="go">여기부터 시작 →</span></li>').join('');
 }
-$('#authorChips').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; P.author = +b.dataset.i; if (!S[P.author].cues) P.mode = 'full'; saveP(); renderSetup(); });
 async function loadScript(file) {
   if (!file) return;
   const d = $('#scriptDrop'); d.classList.add('busy');
@@ -170,7 +179,7 @@ async function loadScript(file) {
     applyScripts();
     const first = S.findIndex(a => a.name === authors[0].name);
     P.author = first < 0 ? 0 : first; if (!S[P.author].cues) P.mode = 'full'; saveP();
-    renderSetup(); renderMineAuthors && renderMineAuthors();
+    renderSetup(); renderMineAuthors && renderMineAuthors(); location.hash = '#prompter/' + encodeURIComponent(S[P.author].name);
     toast(authors.map(a => a.name).join('·') + ' 대본을 올렸어요. 모든 기기에 바로 반영돼요');
   } catch (e) { toast(e.message || '대본을 읽지 못했어요'); }
   finally { d.classList.remove('busy'); $('#scriptFile').value = ''; }
@@ -340,39 +349,22 @@ function card(m, small) {
       '<span class="badge">' + esc(m.code) + '</span></div>' +
     '<div class="cap"><b>' + esc(m.title) + '</b>' + (small ? '' : '<span>' + esc(m.desc) + '</span>' + (m.use ? '<i>' + esc(m.use) + '</i>' : '')) + '</div></button>';
 }
-function filterBar(el, list, key, render) {
-  const groups = [...new Set(list.map(m => m.group))];
-  let cur = 'all';
-  const draw = () => {
-    el.innerHTML = ['all'].concat(groups).map(g => '<button type="button" class="chip" data-g="' + esc(g) + '" aria-pressed="' + (g === cur) + '">' + (g === 'all' ? '전체 ' + list.length : esc(g) + ' ' + list.filter(m => m.group === g).length) + '</button>').join('');
-    render(cur === 'all' ? list : list.filter(m => m.group === cur));
-  };
-  el.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) { cur = b.dataset.g; draw(); } });
-  draw();
-}
-filterBar($('#photoFilter'), M.photos, 'p', l => $('#photoGrid').innerHTML = l.map(m => card(m)).join(''));
-filterBar($('#videoFilter'), M.videos, 'v', l => $('#videoGrid').innerHTML = l.map(m => card(m)).join(''));
-$('#zipPhotos').href = dl('downloads/photos.zip');
-if (!HOSTED) { $('#zipPhotos').removeAttribute('download'); $('#zipPhotos').target = '_blank'; $('#zipPhotos').rel = 'noopener'; }
-
 // 영상 카드: 올리면 미리 재생
 document.addEventListener('pointerover', e => { const v = e.target.closest('.mi video'); if (v) { const p = v.play(); if (p) p.catch(() => {}); } });
 document.addEventListener('pointerout', e => { const v = e.target.closest('.mi video'); if (v && !v.contains(e.relatedTarget)) v.pause(); });
 document.addEventListener('click', e => { const c = e.target.closest('.mi'); if (c && !e.target.closest('.use')) openLb(c.dataset.id); });
 
 /* ---------- 큐시트 ---------- */
-$('#guideTabs').innerHTML = (M.guide || []).map((g, i) => '<button type="button" class="chip" data-g="' + i + '" aria-pressed="' + (i === 0) + '">' + esc(g.tag) + '</button>').join('');
-$('#guideTabs').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (!b) return; $$('#guideTabs .chip').forEach(c => c.setAttribute('aria-pressed', c === b)); $$('#guideList .gi').forEach((g, i) => g.hidden = i !== +b.dataset.g); });
-$('#guideList').innerHTML = (M.guide || []).map((g, gi) =>
-  '<article class="gi"' + (gi ? ' hidden' : '') + '><div class="gl"><span class="tm">' + esc(g.tag) + ' · ' + esc(g.time) + '</span><h3>' + esc(g.title) + '</h3><p>' + esc(g.tip) + '</p>' +
-    '<div class="subs">' + (g.subs || []).map(s => '<div class="sub"><span>' + esc(s.t) + (s.n ? '<small>' + esc(s.n) + '</small>' : '') + '</span><button type="button" data-copy="' + esc(s.t) + '">자막 복사</button></div>').join('') + '</div></div>' +
-    '<div class="gr">' + g.items.filter(id => byId[id]).map(id => card(byId[id], true)).join('') + '</div></article>').join('');
 document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) { e.stopPropagation(); copy(b.dataset.copy, '자막을 복사했어요'); } }, true);
 
 /* ---------- 저자 자료함 (서버 공유: 누구나 보고 받기, 올리기는 업로드 코드) ---------- */
 const USES = ['', '오프닝', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', '마무리'];
 const useLabel = u => u ? (u[0] === 'Q' ? '질문 ' + u.slice(1) : u) : '어디든';
-let mine = [], mineAuthor = null, mineKind = 'all', mineLoaded = false;
+let mine = [], mineAuthor = null, mineLoaded = false, mineReady = false;
+const KIT = '김햇살';                                   // 편집 키트(흐림 처리한 사진·영상·큐시트)의 주인
+const isCueData = m => m.use === '#cue', isCueFile = m => m.use === '#cuefile', isMedia = m => !String(m.use || '').startsWith('#');
+const mediaOf = n => mine.filter(m => m.author === n && isMedia(m));
+const kitOf = (n, kind) => n === KIT ? (kind === 'video' ? M.videos : M.photos) : [];
 const fileKind = f => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name) ? 'video' : 'photo';
 const kb = b => b > 1048576 ? (b / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(b / 1024)) + 'KB';
 const fUrl = (m, dl) => API + '/f/' + m.id + (dl ? '?dl=1&name=' + encodeURIComponent(zipName(m)) : '');
@@ -444,7 +436,8 @@ async function addMine(files) {
     doneBytes += f.size;
   }
   q.hidden = true; $('#mineFile').value = '';
-  await refreshMine(); toast(ok + '개를 ' + author + ' 선생님 자료함에 올렸어요');
+  await refreshMine(); if (list.length && list.every(f => fileKind(f) === 'video')) mineTab = 'video'; else if (list.length && list.every(f => fileKind(f) !== 'video')) mineTab = 'photo';
+  renderMineAuthors(); toast(ok + '개를 ' + author + ' 선생님 자료함에 올렸어요');
 }
 async function refreshMine() {
   try { mine = (await api('/list')).items || []; mineLoaded = true; $('#mineErr').hidden = true; }
@@ -454,29 +447,153 @@ async function refreshMine() {
 function renderMineAuthors() {
   const names = [...new Set(S.map(a => a.name).concat(mine.map(m => m.author)))].filter(n => n && n[0] !== '_');
   if (!mineAuthor || !names.includes(mineAuthor)) mineAuthor = (S[P.author] || {}).name || names[0];
-  $('#mineAuthors').innerHTML = names.map(n => { const c = mine.filter(m => m.author === n).length;
-    return '<button type="button" class="achip" data-n="' + esc(n) + '" aria-pressed="' + (n === mineAuthor) + '"><b>' + esc(n) + '</b><span>' + (c ? '자료 ' + c : '아직 없음') + '</span></button>'; }).join('');
-  const a = S.find(x => x.name === mineAuthor) || {};
-  const own = mine.filter(m => m.author === mineAuthor);
-  const np = own.filter(m => m.kind !== 'video').length, nv = own.length - np;
-  $('#mineHead').innerHTML = '<div><span class="kick">저자</span><h3>' + esc(mineAuthor) + ' 선생님</h3><p>' + esc(a.title || '') + '</p></div>' +
-    '<div class="stat"><b>' + np + '</b><span>사진</span></div><div class="stat"><b>' + nv + '</b><span>영상</span></div><div class="stat"><b>' + (own.length ? kb(own.reduce((s, m) => s + m.size, 0)) : '0') + '</b><span>용량</span></div>';
-  $('#mineDropT').textContent = mineAuthor + ' 선생님 자료 올리기';
-  $('#mineKinds').innerHTML = [['all', '전체 ' + own.length], ['photo', '사진 ' + np], ['video', '영상 ' + nv]].map(([k, l]) => '<button type="button" class="chip" data-k="' + k + '" aria-pressed="' + (k === mineKind) + '">' + l + '</button>').join('');
-  $('#mineZip').disabled = !own.length;
-  const view = own.filter(m => mineKind === 'all' || (mineKind === 'video') === (m.kind === 'video'))
-    .sort((x, y) => (USES.indexOf(x.use) || 99) - (USES.indexOf(y.use) || 99) || x.at - y.at);
-  $('#mineEmpty').hidden = !!own.length || !mineLoaded;
-  $('#mineGrid').innerHTML = view.map(m =>
+  const cnt = n => { const md = mediaOf(n); const p = kitOf(n, 'photo').length + md.filter(m => m.kind !== 'video').length, v = kitOf(n, 'video').length + md.filter(m => m.kind === 'video').length;
+    return { p, v, cue: n === KIT || mine.some(m => m.author === n && (isCueData(m) || isCueFile(m))) }; };
+  const info = n => { const a = S.find(x => x.name === n) || {}, c = cnt(n), cueSaved = mine.some(m => m.author === n && isCueData(m)), cueFiles = mine.filter(m => m.author === n && isCueFile(m)).length;
+    const last = Math.max(0, ...mine.filter(m => m.author === n).map(m => m.at), a.up ? (a.at || 0) : 0);
+    return { a, c, script: a.up ? '최신 ' + String(a.up.at).split(' ')[0] : a.latest ? '최신' : a.qs ? '기본' : '', scriptNew: !!(a.up || a.latest), cue: n === KIT || cueSaved || cueFiles, cueTxt: cueFiles ? '파일 ' + cueFiles + (cueSaved ? ' · 고침' : '') : cueSaved ? '고친 큐시트' : n === KIT ? '편집 키트' : '기본 틀', last }; };
+  const cell = (on, label, val, t) => '<span class="dc' + (on ? ' on' : '') + '" data-go="' + t + '"><i></i><em>' + label + '</em><b>' + val + '</b></span>';
+  $('#mineAuthors').innerHTML = names.map(n => { const f = info(n), k = ART[n];
+    return '<button type="button" class="dcard" data-n="' + esc(n) + '" aria-pressed="' + (n === mineAuthor) + '">' +
+      '<span class="dtop"><span class="art">' + artImg(n) + '</span><span class="dname"><b>' + esc(n) + '</b><small>' + esc(k ? k[1] : (f.a.title || '')) + '</small></span></span>' +
+      '<span class="dcells">' + cell(f.scriptNew, '원고', f.script || '없음', 'script') + cell(f.c.p, '사진', f.c.p, 'photo') + cell(f.c.v, '영상', f.c.v, 'video') + cell(f.cue && f.cueTxt !== '기본 틀', '큐시트', f.cueTxt, 'cue') + '</span>' +
+      '<span class="dlast">' + (f.last ? '마지막 업데이트 ' + stamp(f.last) : '아직 올린 자료 없음') + '</span></button>'; }).join('');
+  const tot = names.reduce((t, n) => { const c = cnt(n); return [t[0] + c.p, t[1] + c.v]; }, [0, 0]);
+  $('#nPhotos').textContent = tot[0]; $('#nVideos').textContent = tot[1];
+  const all = names.map(info), filled = all.filter(f => f.scriptNew && (f.c.p || f.c.v) && f.cue && f.cueTxt !== '기본 틀').length;
+  $('#mineSum').innerHTML = [['저자', names.length + '명'], ['최신 원고', all.filter(f => f.scriptNew).length + ' / ' + names.length], ['사진', tot[0] + '장'], ['영상', tot[1] + '개'], ['큐시트', all.filter(f => f.cue && f.cueTxt !== '기본 틀').length + ' / ' + names.length], ['모두 채운 저자', filled + '명']]
+    .map(([l, v], i) => '<div class="ds' + (i === 5 ? ' hi' : '') + '"><span>' + l + '</span><b>' + v + '</b></div>').join('');
+  const a = S.find(x => x.name === mineAuthor) || {}, c = cnt(mineAuthor), own = mediaOf(mineAuthor);
+  $('#mineHead').innerHTML = '<span class="art md">' + artImg(mineAuthor) + '</span><div><span class="kick">' + esc(ART[mineAuthor] ? ART[mineAuthor][1] : '저자') + '</span><h3>' + esc(mineAuthor) + ' 선생님</h3><p>' + esc(a.title || '') + '</p></div>' +
+    '<div class="stat"><b>' + c.p + '</b><span>사진</span></div><div class="stat"><b>' + c.v + '</b><span>영상</span></div>';
+  $('#mineTabs').innerHTML = [['script', '원고'], ['photo', '사진 ' + c.p], ['video', '영상 ' + c.v], ['cue', '편집 큐시트']].map(([k, l]) => '<button type="button" class="chip" data-t="' + k + '" aria-pressed="' + (k === mineTab) + '">' + l + '</button>').join('');
+  $('#paneScript').hidden = mineTab !== 'script';
+  if (mineTab === 'script') { $('#paneMedia').hidden = true; $('#paneCue').hidden = true; renderScriptPane(a); return; }
+  $('#paneMedia').hidden = mineTab === 'cue'; $('#paneCue').hidden = mineTab !== 'cue';
+  if (mineTab === 'cue') renderCue(); else renderMedia(own);
+}
+function renderScriptPane(a) {
+  if (!a || !a.qs) { $('#scriptInfo').textContent = '아직 원고가 없어요. 프롬프터에서 최신 원고(.hwpx)를 올려 주세요.'; $('#scriptList').innerHTML = ''; return; }
+  $('#scriptInfo').innerHTML = (a.up ? '<i class="live"></i>' + esc(a.up.at) + ' 올린 ' + esc(a.up.file) : a.latest ? '<i class="live"></i>댄싱봇 사례 최종 원고' : '저자 6인 통합 대본(12/14) · 최신 원고를 올리면 바로 바뀌어요');
+  $('#scriptOpen').href = '#prompter/' + encodeURIComponent(a.name);
+  $('#scriptList').innerHTML = segments(a).map(x => '<li><span class="tag">' + esc(x.tag) + '<small>' + esc(x.time) + '</small></span><div><p class="hq">' + esc(x.hostOnly ? '진행자: ' + x.host : x.host) + '</p>' + (x.ans ? '<p class="ha">' + fmt(x.ans) + '</p>' : '') + '</div></li>').join('');
+}
+function renderMedia(own) {
+  const kind = mineTab, kit = kitOf(mineAuthor, kind), word = kind === 'video' ? '영상' : '사진';
+  $('#mineDropT').textContent = mineAuthor + ' 선생님 ' + word + ' 올리기';
+  $('#mineZip').disabled = !own.length; $('#mineZip').hidden = !own.length && !!kit.length;
+  $('#kitZip').hidden = !(kit.length && kind === 'photo'); $('#kitZip').href = dl('downloads/photos.zip');
+  const up = own.filter(m => (m.kind === 'video') === (kind === 'video')).sort((x, y) => (USES.indexOf(x.use) || 99) - (USES.indexOf(y.use) || 99) || x.at - y.at);
+  $('#mineEmpty').hidden = !!(up.length || kit.length) || !mineLoaded;
+  $('#mineEmptyT').innerHTML = '아직 ' + esc(mineAuthor) + ' 선생님이 올린 ' + word + '이 없어요.<br>교실 ' + word + ', 학생 산출물처럼 답변을 받쳐 줄 장면을 위에서 올려 주세요.';
+  $('#mineGrid').innerHTML = up.map(m =>
     '<div class="mi" data-id="u:' + m.id + '" role="button" tabindex="0">' +
       '<div class="th">' + (m.thumb ? '<img src="' + tUrl(m) + '" alt="" loading="lazy">' : '<span class="ph">' + esc((m.name.split('.').pop() || '').toUpperCase()) + ' · 미리보기 없음</span>') +
-      '<span class="badge">' + (m.kind === 'video' ? '영상' : '사진') + (m.use ? ' · ' + esc(useLabel(m.use)) : '') + '</span>' + (m.dur ? '<span class="dur">' + mmss(m.dur) + '</span>' : '') + '</div>' +
+      '<span class="badge">올린 ' + word + (m.use ? ' · ' + esc(useLabel(m.use)) : '') + '</span>' + (m.dur ? '<span class="dur">' + mmss(m.dur) + '</span>' : '') + '</div>' +
       '<div class="cap"><b>' + esc(m.name) + '</b><span>' + kb(m.size) + (m.w ? ' · ' + m.w + '×' + m.h : '') + ' · ' + stamp(m.at) + '</span>' +
       '<div class="use"><select data-use="' + m.id + '" aria-label="쓸 곳">' + USES.map(u => '<option value="' + u + '"' + (u === m.use ? ' selected' : '') + '>' + (u ? useLabel(u) + '에 쓰기' : '쓸 곳 고르기') + '</option>').join('') + '</select>' +
-      '<a class="dl" href="' + fUrl(m, 1) + '" download title="받기" aria-label="받기">받기</a><button type="button" class="del" data-del="' + m.id + '">지우기</button></div></div></div>').join('');
+      '<a class="dl" href="' + fUrl(m, 1) + '" download title="받기" aria-label="받기">받기</a><button type="button" class="del" data-del="' + m.id + '">지우기</button></div></div></div>').join('') +
+    kit.map(m => card(m)).join('');
 }
-$('#mineAuthors').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b) { mineAuthor = b.dataset.n; mineKind = 'all'; renderMineAuthors(); } });
-$('#mineKinds').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { mineKind = b.dataset.k; renderMineAuthors(); } });
+
+/* ---------- 저자별 편집 큐시트: 기본 틀(대본에서) + 고친 내용(서버 #cue) + 올린 파일(#cuefile) ---------- */
+const cueCache = {};
+let cueSeg = 0, cueEdit = -1;
+const segUse = tag => tag === '오프닝' ? '오프닝' : tag === '마무리' ? '마무리' : (/질문\s*(\d)/.exec(tag) || [])[1] ? 'Q' + /질문\s*(\d)/.exec(tag)[1] : '';
+function baseCue(n) {
+  if (n === KIT && M.guide && M.guide.length) return M.guide.map(g => ({ tag: g.tag, time: g.time, title: g.title, tip: g.tip, subs: g.subs || [], items: g.items || [] }));
+  const a = S.find(x => x.name === n); if (!a) return [];
+  const bold = t => (String(t || '').match(/\*\*(.+?)\*\*/g) || []).map(b => b.slice(2, -2)).slice(0, 3);
+  const rows = [{ tag: '오프닝', time: '00:00~00:20', title: a.title || n + ' 선생님 인터뷰', tip: '', subs: [{ t: '『2027 대한민국 미래 교육 트렌드』 ' + n + ' 저자 인터뷰', n: '타이틀' }].concat(a.caption ? [{ t: a.caption, n: '자막 제안' }] : []) }];
+  a.qs.forEach((q, i) => rows.push({ tag: '질문 ' + (i + 1), time: q.time || '', title: plain(q.q), tip: '', subs: bold(q.a).map(t => ({ t, n: '키워드' })) }));
+  rows.push({ tag: '마무리', time: '04:50~05:00', title: '마무리 인사', tip: '', subs: [{ t: '『2027 대한민국 미래 교육 트렌드』 (뜨인돌)', n: '책 제목' }] });
+  return rows;
+}
+const savedCue = n => mine.filter(m => m.author === n && isCueData(m)).sort((a, b) => b.at - a.at);
+async function cueRows(n) {
+  const s = savedCue(n)[0];
+  if (!s) return { rows: baseCue(n), saved: null };
+  if (!cueCache[s.id]) { try { cueCache[s.id] = await (await fetch(fUrl(s))).json(); } catch (e) { return { rows: baseCue(n), saved: null }; } }
+  return { rows: cueCache[s.id].rows || baseCue(n), saved: s };
+}
+async function renderCue() {
+  const n = mineAuthor;
+  $('#cueDropT').textContent = n + ' 선생님 큐시트 파일 올리기';
+  const files = mine.filter(m => m.author === n && isCueFile(m)).sort((a, b) => b.at - a.at);
+  $('#cueFiles').innerHTML = files.length ? '<h4>올린 큐시트 파일</h4>' + files.map(m => '<div class="cfile"><span class="ext">' + esc((m.name.split('.').pop() || '').toUpperCase().slice(0, 4)) + '</span><span class="cn"><b>' + esc(m.name) + '</b><small>' + kb(m.size) + ' · ' + stamp(m.at) + '</small></span><a class="dl" href="' + fUrl(m, 1).replace(/name=[^&]*/, 'name=' + encodeURIComponent(m.name)) + '" download>받기</a><button type="button" class="del" data-cdel="' + m.id + '">지우기</button></div>').join('') : '';
+  const { rows, saved } = await cueRows(n);
+  if (n !== mineAuthor || mineTab !== 'cue') return;
+  $('#cueReset').hidden = !saved;
+  if (cueSeg >= rows.length) cueSeg = 0;
+  $('#cueTabs').innerHTML = rows.map((r, i) => '<button type="button" class="chip" data-g="' + i + '" aria-pressed="' + (i === cueSeg) + '">' + esc(r.tag) + '</button>').join('') +
+    (saved ? '<span class="cstamp">마지막 고침 ' + stamp(saved.at) + '</span>' : '');
+  const r = rows[cueSeg]; if (!r) { $('#cueList').innerHTML = ''; return; }
+  const use = segUse(r.tag);
+  const media = (r.items || []).filter(id => byId[id]).map(id => card(byId[id], true))
+    .concat(mediaOf(n).filter(m => use && m.use === use).map(m => '<div class="mi" data-id="u:' + m.id + '" role="button" tabindex="0"><div class="th">' + (m.thumb ? '<img src="' + tUrl(m) + '" alt="" loading="lazy">' : '<span class="ph">미리보기 없음</span>') + '<span class="badge">올린 자료</span>' + (m.dur ? '<span class="dur">' + mmss(m.dur) + '</span>' : '') + '</div><div class="cap"><b>' + esc(m.name) + '</b></div></div>'));
+  const right = '<div class="gr">' + (media.length ? media.join('') : '<p class="gnone">이 구간에 붙일 자료가 아직 없어요. 사진·영상 칸에서 카드의 ‘쓸 곳’을 <b>' + esc(useLabel(use) || r.tag) + '</b>로 고르면 여기에 모여요.</p>') + '</div>';
+  if (cueEdit === cueSeg) {
+    $('#cueList').innerHTML = '<article class="gi"><form class="gl gedit" id="cueForm"><span class="tm">' + esc(r.tag) + ' 고치기</span>' +
+      '<label>시간<input name="time" value="' + esc(r.time) + '"></label><label>장면 제목<input name="title" value="' + esc(r.title) + '"></label>' +
+      '<label>편집 팁<textarea name="tip" rows="3">' + esc(r.tip) + '</textarea></label>' +
+      '<label>자막 (한 줄에 하나 · 메모는 | 뒤에)<textarea name="subs" rows="5">' + esc((r.subs || []).map(x => x.t + (x.n ? ' | ' + x.n : '')).join('\n')) + '</textarea></label>' +
+      '<div class="drow"><button type="button" class="btn btn-line btn-small" id="cueCancel">그만두기</button><button class="btn btn-cy btn-small">저장 · 모든 기기에 반영</button></div></form>' + right + '</article>';
+    return;
+  }
+  $('#cueList').innerHTML = '<article class="gi"><div class="gl"><span class="tm">' + esc(r.tag) + (r.time ? ' · ' + esc(r.time) : '') + '</span><h3>' + esc(r.title) + '</h3>' + (r.tip ? '<p>' + esc(r.tip) + '</p>' : '<p class="muted2">편집 팁이 아직 없어요.</p>') +
+    '<div class="subs">' + (r.subs || []).map(x => '<div class="sub"><span>' + esc(x.t) + (x.n ? '<small>' + esc(x.n) + '</small>' : '') + '</span><button type="button" data-copy="' + esc(x.t) + '">자막 복사</button></div>').join('') + '</div>' +
+    '<button type="button" class="lnk gfix" id="cueFix">이 구간 고치기</button></div>' + right + '</article>';
+}
+$('#cueTabs').addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (b) { cueSeg = +b.dataset.g; cueEdit = -1; renderCue(); } });
+$('#cueList').addEventListener('click', e => {
+  if (e.target.id === 'cueFix') { cueEdit = cueSeg; renderCue(); }
+  if (e.target.id === 'cueCancel') { cueEdit = -1; renderCue(); }
+});
+async function putCue(n, rows) {
+  const old = savedCue(n), blob = new Blob([JSON.stringify({ author: n, rows })], { type: 'application/json' });
+  const r = await withCode(() => sendFile(blob, { author: n, use: '#cue', name: 'cue.json', type: 'application/json', kind: 'photo' }));
+  if (!r) return false;
+  cueCache[r.id] = { author: n, rows };
+  for (const o of old) { try { await api('/f/' + o.id, { method: 'DELETE' }); } catch (e) {} }
+  await refreshMine(); return true;
+}
+$('#cueList').addEventListener('submit', async e => {
+  e.preventDefault(); const f = new FormData(e.target), n = mineAuthor;
+  const { rows } = await cueRows(n), next = rows.map(r => Object.assign({}, r));
+  next[cueSeg] = Object.assign(next[cueSeg], { time: f.get('time').trim(), title: f.get('title').trim(), tip: f.get('tip').trim(),
+    subs: f.get('subs').split('\n').map(l => l.trim()).filter(Boolean).map(l => { const [t, m] = l.split('|'); return { t: t.trim(), n: (m || '').trim() }; }) });
+  const btn = e.target.querySelector('.btn-cy'); btn.disabled = true; btn.textContent = '저장하는 중…';
+  try { if (await putCue(n, next)) { cueEdit = -1; toast(n + ' 선생님 큐시트를 저장했어요'); renderMineAuthors(); } else { btn.disabled = false; btn.textContent = '저장 · 모든 기기에 반영'; } }
+  catch (er) { toast(er.message); btn.disabled = false; btn.textContent = '저장 · 모든 기기에 반영'; }
+});
+$('#cueReset').addEventListener('click', async e => {
+  const b = e.currentTarget;
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '정말 되돌릴까요?'; setTimeout(() => { b.dataset.sure = ''; b.textContent = '큐시트 처음 내용으로'; }, 3000); return; }
+  b.dataset.sure = ''; b.textContent = '큐시트 처음 내용으로';
+  const old = savedCue(mineAuthor); if (!old.length) return;
+  try { const ok = await withCode(async () => { for (const o of old) await api('/f/' + o.id, { method: 'DELETE' }); return true; }); if (ok) { await refreshMine(); toast('처음 큐시트로 되돌렸어요'); } } catch (er) { toast(er.message); }
+});
+async function addCueFiles(files) {
+  if (!files.length || !mineAuthor) return;
+  if (!(await needCode())) return;
+  const q = $('#cueQueue'), author = mineAuthor; let ok = 0; q.hidden = false;
+  for (const f of files) {
+    q.innerHTML = '<div class="qrow"><b>' + esc(author) + ' 선생님 큐시트 올리는 중 · ' + (ok + 1) + '/' + files.length + '</b><span>' + esc(f.name) + '</span></div>';
+    try { await withCode(() => sendFile(f, { author, use: '#cuefile', name: f.name, type: f.type, kind: 'photo' }, () => {})); ok++; } catch (e) { toast(f.name + ': ' + e.message); }
+  }
+  q.hidden = true; $('#cueFile').value = ''; await refreshMine(); toast('큐시트 파일 ' + ok + '개를 올렸어요');
+}
+$('#cueFile').addEventListener('change', e => addCueFiles([...e.target.files]));
+dropZone($('#cueDrop'), addCueFiles);
+$('#cueFiles').addEventListener('click', async e => {
+  const d = e.target.closest('[data-cdel]'); if (!d) return;
+  if (d.dataset.sure !== '1') { d.dataset.sure = '1'; d.textContent = '정말 지울까요?'; setTimeout(() => { d.dataset.sure = ''; d.textContent = '지우기'; }, 3000); return; }
+  try { const r = await withCode(() => api('/f/' + d.dataset.cdel, { method: 'DELETE' })); if (r) { await refreshMine(); toast('지웠어요'); } } catch (er) { toast(er.message); }
+});
+$('#cuePrompter').addEventListener('click', () => { const i = S.findIndex(a => a.name === mineAuthor); if (i >= 0) { P.author = i; saveP(); renderSetup(); } });
+$('#mineAuthors').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; const g = e.target.closest('[data-go]'); mineAuthor = b.dataset.n; if (g) mineTab = g.dataset.go; cueSeg = 0; cueEdit = -1; renderMineAuthors(); $('.mpanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+$('#mineTabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { mineTab = b.dataset.t; cueEdit = -1; renderMineAuthors(); } });
+mineReady = true;
 $('#mineFile').addEventListener('change', e => addMine([...e.target.files]));
 dropZone($('#mineDrop'), addMine);
 $('#mineGrid').addEventListener('change', async e => {
@@ -497,7 +614,7 @@ $('#mineGrid').addEventListener('click', async e => {
 }, true);
 $('#mineGrid').addEventListener('keydown', e => { const c = e.target.closest('.mi'); if (c && (e.key === 'Enter' || e.key === ' ') && e.target === c) { e.preventDefault(); openLb(c.dataset.id); } });
 function zipName(m) {
-  const own = mine.filter(x => x.author === m.author).sort((a, b) => a.at - b.at), i = own.indexOf(m);
+  const own = mediaOf(m.author).sort((a, b) => a.at - b.at), i = own.indexOf(m);
   const ext = (m.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
   const base = m.name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
   return [m.author, m.use || '기타', (m.kind === 'video' ? 'V' : 'P') + String(i + 1).padStart(2, '0'), base].join('_') + ext;
@@ -523,7 +640,7 @@ async function makeZip(entries) {
   return new Blob(parts.concat(central, [e]), { type: 'application/zip' });
 }
 $('#mineZip').addEventListener('click', async () => {
-  const own = mine.filter(m => m.author === mineAuthor).sort((a, b) => (USES.indexOf(a.use) || 99) - (USES.indexOf(b.use) || 99) || a.at - b.at);
+  const own = mediaOf(mineAuthor).sort((a, b) => (USES.indexOf(a.use) || 99) - (USES.indexOf(b.use) || 99) || a.at - b.at);
   if (!own.length) return;
   const b = $('#mineZip'); b.disabled = true;
   try {
@@ -536,7 +653,7 @@ $('#mineZip').addEventListener('click', async () => {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     toast('ZIP을 만들었어요');
   } catch (e) { toast('ZIP을 만들지 못했어요'); }
-  b.disabled = false; b.textContent = '이 저자 자료 ZIP으로 받기';
+  b.disabled = false; b.textContent = '올린 자료 ZIP으로 받기';
 });
 function openMineLb(id) {
   const m = mine.find(x => x.id === id); if (!m) return;
@@ -549,7 +666,7 @@ function openMineLb(id) {
   $('#lb').hidden = false; $('#lbX').focus();
 }
 $('#mineRetry').addEventListener('click', refreshMine);
-window.addEventListener('hashchange', () => { if (location.hash === '#mine') refreshMine(); });
+window.addEventListener('hashchange', () => { if (location.hash === '#mine' || OLD[location.hash.slice(1)]) refreshMine(); });
 refreshMine();
 
 /* ---------- 크게 보기 ---------- */
