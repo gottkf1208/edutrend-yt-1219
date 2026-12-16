@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#00A2D3">
+<title>1219 저자 인터뷰 촬영 키트</title>
+<meta name="claude:search" content="『2027 대한민국 미래 교육 트렌드』 저자 인터뷰 유튜브 촬영을 위한 키트. 예상 답변을 큰 글씨로 띄워 읽는 프롬프터와, 얼굴을 흐리게 처리한 레고 비트 사진·영상을 질문별로 묶은 편집 키트가 들어 있다. 흰 바탕에 책 표지의 시안색과 검정을 쓴 깔끔한 앱 화면이다. 텔레프롬프터, 촬영 큐시트, B롤 자료실이라고도 할 수 있다.">
+<meta name="description" content="저자 인터뷰 촬영용 프롬프터와 유튜브 편집 키트(얼굴 블러 사진·영상, 질문별 B롤 큐시트, 자막 문구)">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css?v=1">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#home" aria-label="촬영 키트 홈">
+    <span class="sym">1219<i>.</i></span>
+    <span class="nm"><strong>미래 교육 트렌드</strong><span>저자 인터뷰 촬영 키트</span></span>
+  </a>
+  <nav class="tabs" id="tabs" aria-label="화면 바꾸기">
+    <a href="#home" data-v="home">홈</a>
+    <a href="#prompter" data-v="prompter">프롬프터</a>
+    <a href="#guide" data-v="guide">편집 큐시트</a>
+    <a href="#photos" data-v="photos">사진</a>
+    <a href="#videos" data-v="videos">영상</a>
+  </nav>
+</header>
+
+<main id="main">
+  <!-- 홈 -->
+  <section class="view" id="v-home" data-v="home">
+    <div class="hero">
+      <div class="hero-txt">
+        <p class="kicker">12월 19일 저자 인터뷰 촬영</p>
+        <h1>읽는 건 프롬프터가,<br>붙이는 건 편집 키트가.</h1>
+        <p class="lead">예상 답변은 큰 글씨로 흘려 읽고, 편집자님은 질문별로 묶어 둔 사진·영상을 바로 내려받아 설명 장면에 붙이면 됩니다. 사람 얼굴은 모두 흐리게 처리했어요.</p>
+        <div class="cta">
+          <a class="btn btn-cy" href="#prompter">프롬프터 열기</a>
+          <a class="btn btn-line" href="#guide">편집 큐시트 보기</a>
+        </div>
+        <p class="dday" id="dday"></p>
+      </div>
+      <div class="hero-pic"><img src="assets/book3d.webp" alt="『2027 대한민국 미래 교육 트렌드』 입체 표지" width="1000" height="1166"></div>
+    </div>
+    <div class="wrap">
+      <div class="quad">
+        <a class="qcard" href="#prompter"><b>프롬프터</b><span>질문 5개 · 오프닝·마무리 · 키워드 카드 모드 · 거울 모드</span></a>
+        <a class="qcard" href="#guide"><b>편집 큐시트</b><span>질문마다 붙일 B롤과 자막 문구를 한 줄씩</span></a>
+        <a class="qcard" href="#photos"><b>사진 <em id="nPhotos"></em></b><span>교실 테스트 · 로봇 6대 · 페스타 부스</span></a>
+        <a class="qcard" href="#videos"><b>영상 <em id="nVideos"></em></b><span>로봇 테스트 · 군무 · 홍보 릴스</span></a>
+      </div>
+      <div class="note">
+        <h2>편집자님께</h2>
+        <ul>
+          <li>사진·영상 속 사람 얼굴은 모두 흐리게 처리했습니다. 모니터 속 카메라 화면과 명찰도 가렸어요.</li>
+          <li>영상은 1080p · 30fps · H.264(MP4)로 맞췄습니다. 원본 소리에는 체험 때 틀어 둔 K-POP 음원이 섞여 있어요. 유튜브 저작권 검사에 걸릴 수 있으니 B롤로 쓸 때는 소리를 꺼 주세요.</li>
+          <li>사진은 긴 변 3840px JPG입니다. 4K 타임라인에 그대로 얹어도 깨지지 않아요.</li>
+          <li>책 입체 표지(투명 배경 PNG)는 사진 탭 ‘책 표지’에 있어요. 오프닝·엔딩에 얹어 쓰세요.</li>
+          <li>홍보 릴스 두 개는 세로(9:16) 영상이라 가로 화면에는 양옆을 흐린 배경으로 채우는 걸 권합니다.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 프롬프터 설정 -->
+  <section class="view" id="v-prompter" data-v="prompter">
+    <div class="wrap">
+      <div class="vh">
+        <h2>프롬프터</h2>
+        <p>시작을 누르면 3초 뒤 글이 흐릅니다. 스페이스로 멈추고, 좌우 화살표로 질문을 넘겨요.</p>
+      </div>
+      <div class="pset">
+        <div class="pctl">
+          <div class="field">
+            <span class="lab">누구의 대본</span>
+            <div class="chips" id="authorChips"></div>
+            <p class="hint" id="authorHint"></p>
+          </div>
+          <div class="field">
+            <span class="lab">보기 방식</span>
+            <div class="seg" id="modeSeg">
+              <button type="button" data-m="full" aria-pressed="true">원고 전체</button>
+              <button type="button" data-m="cue" aria-pressed="false">키워드 카드</button>
+            </div>
+          </div>
+          <div class="field two">
+            <label class="lab" for="sizeR">글자 크기 <b id="sizeV"></b></label>
+            <input type="range" id="sizeR" min="28" max="120" step="2">
+            <label class="lab" for="speedR">흐르는 속도 <b id="speedV"></b></label>
+            <input type="range" id="speedR" min="0" max="12" step="1">
+          </div>
+          <div class="field toggles">
+            <label><input type="checkbox" id="optHost"> 진행자 질문도 띄우기</label>
+            <label><input type="checkbox" id="optGuide"> 읽는 줄 표시</label>
+            <label><input type="checkbox" id="optMirror"> 거울 모드 (프롬프터 유리용)</label>
+            <label><input type="checkbox" id="optTimer"> 질문별 타이머</label>
+          </div>
+          <button type="button" class="btn btn-dark btn-block big" id="startBtn">처음부터 시작</button>
+          <p class="keys">스페이스 재생·멈춤 · ↑↓ 속도 · ← → 이전·다음 질문 · + − 글자 · M 거울 · Esc 나가기 · 화면을 탭하면 멈춤</p>
+        </div>
+        <ol class="seglist" id="segList"></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- 편집 큐시트 -->
+  <section class="view" id="v-guide" data-v="guide">
+    <div class="wrap">
+      <div class="vh">
+        <h2>편집 큐시트</h2>
+        <p>김햇살 선생님 인터뷰 5분 기준입니다. 답변이 흐르는 동안 오른쪽 자료를 설명 장면으로 덮어 주세요.</p>
+      </div>
+      <div id="guideList" class="glist"></div>
+    </div>
+  </section>
+
+  <!-- 사진 -->
+  <section class="view" id="v-photos" data-v="photos">
+    <div class="wrap">
+      <div class="vh">
+        <h2>사진</h2>
+        <p>누르면 크게 보고, 원본(3840px)을 받을 수 있어요.</p>
+        <a class="btn btn-dark btn-small" id="zipPhotos" href="downloads/photos.zip" download>사진 전체 받기 (ZIP)</a>
+      </div>
+      <div class="chips" id="photoFilter"></div>
+      <div class="grid" id="photoGrid"></div>
+    </div>
+  </section>
+
+  <!-- 영상 -->
+  <section class="view" id="v-videos" data-v="videos">
+    <div class="wrap">
+      <div class="vh">
+        <h2>영상</h2>
+        <p>마우스를 올리면 미리 재생됩니다. 쓸 만한 구간은 카드 아래에 적어 두었어요.</p>
+      </div>
+      <div class="chips" id="videoFilter"></div>
+      <div class="grid vgrid" id="videoGrid"></div>
+    </div>
+  </section>
+</main>
+
+<!-- 프롬프터 무대 -->
+<div class="stage" id="stage" hidden>
+  <div class="sbar" id="sbar">
+    <div class="sseg" id="sSeg"></div>
+    <div class="sctl">
+      <span class="stimer" id="sTimer"></span>
+      <button type="button" data-a="slower" aria-label="느리게">−</button>
+      <span class="sval" id="sSpeed"></span>
+      <button type="button" data-a="faster" aria-label="빠르게">+</button>
+      <button type="button" data-a="smaller" aria-label="글자 작게">가−</button>
+      <button type="button" data-a="bigger" aria-label="글자 크게">가+</button>
+      <button type="button" data-a="mirror" aria-label="거울 모드">거울</button>
+      <button type="button" data-a="play" id="sPlay" aria-label="재생">재생</button>
+      <button type="button" data-a="exit" aria-label="나가기">나가기</button>
+    </div>
+  </div>
+  <div class="sview" id="sView"><div class="stext" id="sText"></div></div>
+  <div class="sline" id="sLine" aria-hidden="true"></div>
+  <div class="scount" id="sCount" hidden></div>
+  <div class="sprog"><i id="sProg"></i></div>
+</div>
+
+<!-- 사진·영상 크게 보기 -->
+<div class="lb" id="lb" hidden>
+  <div class="lbin" role="dialog" aria-modal="true" aria-labelledby="lbT">
+    <div class="lbmedia" id="lbMedia"></div>
+    <div class="lbside">
+      <h3 id="lbT"></h3>
+      <p id="lbD"></p>
+      <dl id="lbMeta"></dl>
+      <a class="btn btn-cy btn-block" id="lbDl" href="#" download>원본 받기</a>
+      <button type="button" class="btn btn-line btn-block" id="lbCopy">파일 이름 복사</button>
+      <button type="button" class="btn btn-ghost btn-block" id="lbX">닫기 (Esc)</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/scripts-data.js?v=1"></script>
+<script src="js/media-data.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
