@@ -474,3 +474,6 @@ details.note[open] summary{margin-bottom:10px}
 .slist .hq{font-weight:700;color:var(--ink);font-size:14.5px}
 .slist .ha{font-size:14px;color:var(--ink-2);margin-top:6px;line-height:1.7}
 .slist .ha b{color:var(--ink);background:linear-gradient(transparent 62%,#00a2d333 62%)}
+.scbtn{display:flex;gap:8px;flex-wrap:wrap}
+.sfiles{margin:0 0 14px}
+#pOrig{flex:none}

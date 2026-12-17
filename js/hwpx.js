@@ -76,7 +76,7 @@ function parse(lines) {
     if (m && !/계속$/.test(t)) { cur = { name: m[1].trim(), qs: [] }; authors.push(cur); mode = 'title'; continue; }
     if (!cur) continue;
     if (/계속$/.test(t) && /저자\s*인터뷰/.test(t)) continue;
-    if (mode === 'title') { cur.title = t; mode = 'src'; continue; }
+    if (mode === 'title') { cur.title = t.replace(/\s*\([^)]*(수정|편집)[^)]*\)\s*$/, ''); mode = 'src'; continue; }
     if (mode === 'src' && /^원고\s*[:：]/.test(t)) { const v = after(t); const c = v.split(/\s*\/\s*사례\s*[:：]\s*/); cur.source = c[0]; if (c[1]) cur.case = c[1]; mode = null; continue; }
     if (/진행자\s*오프닝/.test(t)) { mode = 'open'; continue; }
     m = /^(?:(\d{1,2}:\d\d\s*[~∼-]\s*\d{1,2}:\d\d)\s*)?질문\s*(\d+)\s*$/.exec(t);
